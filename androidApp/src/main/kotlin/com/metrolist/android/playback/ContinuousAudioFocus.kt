@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.RequiresApi
 import com.metrolist.shared.youtube.playback.PlaybackEventKind
 import com.metrolist.shared.youtube.playback.PlaybackEventLog
 import kotlinx.coroutines.CoroutineScope
@@ -56,7 +57,9 @@ internal class ContinuousAudioFocus(
 
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
-                -> rampTo(CONTINUOUS_PLAYBACK_DUCK_GAIN, "transient_loss")
+                -> {
+                    rampTo(CONTINUOUS_PLAYBACK_DUCK_GAIN, "transient_loss")
+                }
 
                 AudioManager.AUDIOFOCUS_LOSS -> {
                     permanentlyLost = true
@@ -66,43 +69,44 @@ internal class ContinuousAudioFocus(
             }
         }
 
-    val gain: Float get() = currentGain
-
     /** Requests focus for playback. Repeated calls while focus is held are ignored. */
     fun request() {
         if (audioManager == null) return
         if (requested && !permanentlyLost) return
         val result =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val request =
-                    focusRequest ?: AudioFocusRequest
-                        .Builder(AudioManager.AUDIOFOCUS_GAIN)
-                        .setAudioAttributes(
-                            AudioAttributes
-                                .Builder()
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                                .build(),
-                        ).setWillPauseWhenDucked(false)
-                        .setAcceptsDelayedFocusGain(true)
-                        .setOnAudioFocusChangeListener(listener, mainHandler)
-                        .build()
-                        .also { focusRequest = it }
+                val request = focusRequest ?: buildFocusRequest().also { focusRequest = it }
                 audioManager.requestAudioFocus(request)
             } else {
                 @Suppress("DEPRECATION")
                 audioManager.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
             }
         requested = true
-        when (result) {
-            AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
-                permanentlyLost = false
-                reclaimJob?.cancel()
-                rampTo(1f, "granted")
-            }
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            permanentlyLost = false
+            reclaimJob?.cancel()
+            rampTo(1f, "granted")
+        } else {
             // Focus is unavailable (for example during a call): keep playing quietly until it is granted.
-            else -> rampTo(CONTINUOUS_PLAYBACK_DUCK_GAIN, "delayed")
+            rampTo(CONTINUOUS_PLAYBACK_DUCK_GAIN, "delayed")
         }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun buildFocusRequest(): AudioFocusRequest {
+        val attributes =
+            AudioAttributes
+                .Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+        return AudioFocusRequest
+            .Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(attributes)
+            .setWillPauseWhenDucked(false)
+            .setAcceptsDelayedFocusGain(true)
+            .setOnAudioFocusChangeListener(listener, mainHandler)
+            .build()
     }
 
     /** Gives focus back, for example when the user pauses. */
@@ -133,13 +137,14 @@ internal class ContinuousAudioFocus(
             scope.launch {
                 while (isActive && permanentlyLost) {
                     delay(RECLAIM_POLL_MS)
-                    val otherMedia =
+                    val activeMedia =
                         runCatching {
                             audioManager.activePlaybackConfigurations.count {
                                 val usage = it.audioAttributes.usage
                                 usage == AudioAttributes.USAGE_MEDIA || usage == AudioAttributes.USAGE_GAME
-                            } - ownActivePlayers()
-                        }.getOrDefault(1)
+                            }
+                        }.getOrNull() ?: continue
+                    val otherMedia = activeMedia - ownActivePlayers()
                     if (otherMedia <= 0) {
                         PlaybackEventLog.info(PlaybackEventKind.PLAYER, "Continuous playback reclaimed audio focus.")
                         requested = false

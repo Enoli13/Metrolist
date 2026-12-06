@@ -49,11 +49,15 @@ internal class PlaybackGuardian {
         when (reason) {
             Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
             Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE,
-            -> intendedPlaying = playWhenReady
+            -> {
+                intendedPlaying = playWhenReady
+            }
 
             Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY,
             Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM,
-            -> if (!playWhenReady) intendedPlaying = false
+            -> {
+                if (!playWhenReady) intendedPlaying = false
+            }
         }
         lastPauseReason = if (playWhenReady) 0 else reason
     }
@@ -74,8 +78,14 @@ internal class PlaybackGuardian {
         }
         val limitMs =
             when {
-                snapshot.playbackState == Player.STATE_IDLE && snapshot.hasResource -> IDLE_STUCK_MS
-                snapshot.playbackState == Player.STATE_BUFFERING -> BUFFERING_STUCK_MS
+                snapshot.playbackState == Player.STATE_IDLE && snapshot.hasResource -> {
+                    IDLE_STUCK_MS
+                }
+
+                snapshot.playbackState == Player.STATE_BUFFERING -> {
+                    BUFFERING_STUCK_MS
+                }
+
                 else -> {
                     stuckSinceMs = 0L
                     return PlaybackGuardianAction.NONE
@@ -92,7 +102,9 @@ internal class PlaybackGuardian {
     }
 
     private fun allowAttempt(nowMs: Long): Boolean {
-        while (attempts.isNotEmpty() && nowMs - attempts.first() > ATTEMPT_WINDOW_MS) attempts.removeFirst()
+        while (attempts.isNotEmpty() && nowMs - attempts.first() > ATTEMPT_WINDOW_MS) {
+            attempts.removeFirst()
+        }
         if (attempts.size >= MAX_ATTEMPTS_PER_WINDOW) return false
         attempts.addLast(nowMs)
         return true
