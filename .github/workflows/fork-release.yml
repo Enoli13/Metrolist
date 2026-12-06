@@ -1,0 +1,55 @@
+name: Fork release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v14.1.0-enoli.1
+        required: true
+        type: string
+
+jobs:
+  build:
+    name: Android
+    uses: ./.github/workflows/reusable-android-build.yml
+    permissions:
+      contents: read
+    with:
+      variant: debug
+      run-verification: false
+      upload-artifact: true
+      artifact-name: fork-release-apk
+
+  release:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Download APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: fork-release-apk
+          path: dist
+
+      - name: Create release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          apk="$(ls dist/*.apk | head -n 1)"
+          cp "$apk" "dist/Metrolist-Enoli-${TAG}.apk"
+          gh release create "$TAG" "dist/Metrolist-Enoli-${TAG}.apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Metrolist Enoli ${TAG}" \
+            --notes-file .github/fork-release-notes.md \
+            --latest
