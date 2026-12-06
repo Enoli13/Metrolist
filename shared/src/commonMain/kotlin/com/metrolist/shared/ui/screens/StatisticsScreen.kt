@@ -72,7 +72,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -96,9 +95,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import com.metrolist.shared.constants.CarouselItemCornerRadius
 import com.metrolist.shared.constants.GridTileSpacing
 import com.metrolist.shared.constants.ListThumbnailSize
@@ -140,6 +136,7 @@ import com.metrolist.shared.generated.resources.statistics_plays_label
 import com.metrolist.shared.generated.resources.statistics_time
 import com.metrolist.shared.generated.resources.wrapped
 import com.metrolist.shared.generated.resources.wrapped_short
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.components.CollapsingTopAppBar
 import com.metrolist.shared.ui.components.ExpressiveFilterChip
 import com.metrolist.shared.ui.components.HeaderPlaybackButtons
@@ -173,23 +170,15 @@ import com.metrolist.shared.ui.utils.desktopArrowScroll
 import com.metrolist.shared.ui.utils.rememberGalleryFlingBehavior
 import com.metrolist.shared.ui.utils.segmentedGroupShape
 import com.metrolist.shared.ui.utils.toPolygonShape
+import com.metrolist.shared.ui.wrapped.WrappedPeriod
 import com.metrolist.shared.utils.formatDuration
 import com.metrolist.shared.utils.isPullToRefreshSupported
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.Month
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
-import kotlinx.datetime.plus
-import kotlinx.datetime.todayIn
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
-import kotlin.time.Clock
 
 enum class StatisticsPeriod {
     WEEK,
@@ -276,16 +265,6 @@ fun StatisticsScreen(
     val albumsState = rememberCarouselState { state.albums.size.coerceAtMost(500) }
     val artistsState = rememberCarouselState { state.artists.size.coerceAtMost(500) }
     val isLoading by rememberUpdatedState(state.isLoading)
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val today by produceState(Clock.System.todayIn(TimeZone.currentSystemDefault()), lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (isActive) {
-                val zone = TimeZone.currentSystemDefault()
-                value = Clock.System.todayIn(zone)
-                delay(value.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zone) - Clock.System.now())
-            }
-        }
-    }
     LaunchedEffect(state.period, state.mode, state.dateRange) {
         snapshotFlow { isLoading }.first { !it }
         // Off-screen carousels wait for layout, so reset each one independently.
@@ -331,21 +310,33 @@ fun StatisticsScreen(
                     Box(Modifier.fillMaxSize()) {
                         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
                         Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
-                            val showWrapped =
-                                (today.month == Month.DECEMBER && today.day >= 3) || (today.month == Month.JANUARY && today.day == 1)
                             CollapsingTopAppBar(
                                 title = stringResource(Res.string.statistics),
                                 navigationIcon = { onNavigateBack?.let { BackButton(it) } },
                                 actions = {
-                                    if (showWrapped) {
-                                        onOpenWrapped?.let { open ->
+                                    // Wrapped is available all year, for a month, the last 30 days or a whole year.
+                                    onOpenWrapped?.let { open ->
+                                        var periodMenu by remember { mutableStateOf(false) }
+                                        Box {
                                             FilledTonalButton(
-                                                onClick = open,
+                                                onClick = { periodMenu = true },
                                                 shapes = ButtonDefaults.shapes(),
                                                 modifier = Modifier.padding(end = 16.dp),
                                             ) {
                                                 val collapsed = scrollBehavior.state.collapsedFraction > 0.5f
                                                 Text(stringResource(if (collapsed) Res.string.wrapped_short else Res.string.wrapped))
+                                            }
+                                            DropdownMenu(expanded = periodMenu, onDismissRequest = { periodMenu = false }) {
+                                                WrappedPeriod.entries.forEach { period ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(period.label)) },
+                                                        onClick = {
+                                                            periodMenu = false
+                                                            Settings.shared.wrappedPeriod = period.name
+                                                            open()
+                                                        },
+                                                    )
+                                                }
                                             }
                                         }
                                     }

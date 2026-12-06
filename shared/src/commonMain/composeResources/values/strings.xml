@@ -5856,4 +5856,14 @@
     <string name="diagnostics_unavailable" translatable="false">unavailable</string>
     <string name="diagnostics_android" translatable="false">Android</string>
     <string name="linux_audio_legacy_fallback">Metrolist uses PipeWire for audio on Linux. PipeWire is unavailable, so playback is using the legacy audio output. PulseAudio users can keep listening or switch to PipeWire.</string>
+    <string name="never_stop_playback">Never stop playback</string>
+    <string name="never_stop_playback_desc">Lower the volume for notifications, calls and other apps instead of pausing.</string>
+    <string name="playback_guardian">Playback guardian</string>
+    <string name="playback_guardian_desc">Checks every few seconds that started music is still playing, and restarts it if the system paused it or it got stuck.</string>
+    <string name="wrapped_period_this_month">This month</string>
+    <string name="wrapped_period_last_month">Last month</string>
+    <string name="wrapped_period_last_30_days">Last 30 days</string>
+    <string name="wrapped_period_this_year">This year</string>
+    <string name="wrapped_period_last_year">Last year</string>
+    <string name="wrapped_last_30_days_title">Your last 30 days, Wrapped</string>
 </resources>

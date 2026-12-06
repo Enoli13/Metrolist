@@ -117,7 +117,9 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -324,6 +326,9 @@ internal fun appMayTakeAudioFocus(context: Context): Boolean =
 
 private const val OPSTR_TAKE_AUDIO_FOCUS = "android:take_audio_focus"
 
+// With "never stop playback" the app requests focus itself (see ContinuousAudioFocus), so Media3 must not pause on loss.
+internal fun exoHandlesAudioFocus(context: Context): Boolean = appMayTakeAudioFocus(context) && !Settings.shared.neverStopPlayback
+
 internal fun transferPlaybackAudioFocus(
     retirePrimary: () -> Unit,
     enablePromotedPlayer: () -> Unit,
@@ -403,6 +408,17 @@ class ExoPlaybackPlayer(
     private var audioOutputEnabled = true
     private var outputRecoveryState = AudioOutputRecoveryState()
     private val a2dpMonitor = BluetoothA2dpMonitor(this.context) { maybeRecoverAudioOutput(a2dpStateChanged = true) }
+    private var focusDuckGain = 1f
+    private val continuousFocus =
+        ContinuousAudioFocus(
+            context = this.context,
+            scope = scope,
+            ownActivePlayers = { if (nextStarted) 2 else 1 },
+        ) { gain ->
+            focusDuckGain = gain
+            applyPlaybackGains()
+        }
+    private val playbackGuardian = PlaybackGuardian()
 
     private fun createPlayer(
         bufferForPlaybackMs: Int = 2_000,
@@ -435,7 +451,7 @@ class ExoPlaybackPlayer(
                 },
             )
         silence.renderersFactory.setEnableAudioOutputPlaybackParameters(Settings.shared.audioTrackPlaybackParams)
-        val handleAudioFocus = role.handlesAudioFocus && appMayTakeAudioFocus(context)
+        val handleAudioFocus = role.handlesAudioFocus && exoHandlesAudioFocus(context)
         return ExoPlayer
             .Builder(context)
             .setRenderersFactory(silence.renderersFactory)
@@ -716,6 +732,7 @@ class ExoPlaybackPlayer(
                 reason: Int,
             ) {
                 if (source !== exo || controllerClock != null) return
+                playbackGuardian.onPlayWhenReadyChanged(playWhenReady, reason)
                 syncNextPlayback()
                 _wantsPlayback.value = playWhenReady
                 recordPlaybackState("Android playback intent changed.", mapOf("playWhenReadyReason" to reason.toString()))
@@ -976,6 +993,29 @@ class ExoPlaybackPlayer(
                 .collect { applyAudioPreferences() }
         }
         attachPlayerListeners(exo)
+        scope.launch {
+            snapshotFlow { Settings.shared.neverStopPlayback }
+                .combine(_wantsPlayback) { enabled, wants -> enabled to wants }
+                .distinctUntilChanged()
+                .collect { (enabled, wants) ->
+                    if (enabled && wants && controllerClock == null && !isCasting()) {
+                        continuousFocus.request()
+                    } else {
+                        continuousFocus.abandon()
+                    }
+                }
+        }
+        scope.launch {
+            snapshotFlow { Settings.shared.neverStopPlayback }
+                .drop(1)
+                .collect { exo.setAudioAttributes(playbackAudioAttributes, exoHandlesAudioFocus(context)) }
+        }
+        scope.launch {
+            while (isActive) {
+                delay(PLAYBACK_GUARDIAN_INTERVAL_MS)
+                runPlaybackGuardian()
+            }
+        }
         scope.launch {
             ProcessLifecycleOwner
                 .get()
@@ -1532,6 +1572,7 @@ class ExoPlaybackPlayer(
 
     override fun release() {
         a2dpMonitor.close()
+        continuousFocus.release()
         requestCounter++
         playbackTransitions.clear()
         cancelNextInternal()
@@ -2103,14 +2144,14 @@ class ExoPlaybackPlayer(
         exo.volume =
             playbackOutputGain(
                 effectivePlaybackVolume(_volume.value, audioOutputEnabled),
-                sleepTimerGain,
+                sleepTimerGain * focusDuckGain,
                 transitionGain,
             )
         nextPlayer?.let { player ->
             player.volume =
                 playbackOutputGain(
                     effectivePlaybackVolume(_volume.value, audioOutputEnabled),
-                    sleepTimerGain,
+                    sleepTimerGain * focusDuckGain,
                     nextTransitionGain,
                 )
         }
@@ -2422,7 +2463,7 @@ class ExoPlaybackPlayer(
                 },
                 enablePromotedPlayer = {
                     applyPlaybackGains()
-                    candidate.setAudioAttributes(playbackAudioAttributes, appMayTakeAudioFocus(context))
+                    candidate.setAudioAttributes(playbackAudioAttributes, exoHandlesAudioFocus(context))
                     candidate.playWhenReady = shouldPlay
                 },
             )
@@ -2984,7 +3025,7 @@ class ExoPlaybackPlayer(
                             attachPlayerListeners(candidate)
                             setVideoTrackEnabled(candidate, shouldEnableVideoTrackAfterWarmup(preparedResource.hasVideo, surface != null))
                             applyVideoSurface(candidate, surface)
-                            candidate.setAudioAttributes(playbackAudioAttributes, appMayTakeAudioFocus(context))
+                            candidate.setAudioAttributes(playbackAudioAttributes, exoHandlesAudioFocus(context))
                             applyPlaybackGains()
                             candidate.playWhenReady = continuePlaying
                         },
@@ -3324,6 +3365,45 @@ class ExoPlaybackPlayer(
                     PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
                 ),
             )
+        }
+    }
+
+    private fun runPlaybackGuardian() {
+        if (!Settings.shared.playbackGuardian) return
+        val action =
+            playbackGuardian.check(
+                PlaybackGuardianSnapshot(
+                    playWhenReady = exo.playWhenReady,
+                    playbackState = exo.playbackState,
+                    hasResource = currentResource != null,
+                    externallyControlled = controllerClock != null || isCasting() || playbackTransitions.recovering,
+                ),
+                nowMs = SystemClock.elapsedRealtime(),
+            )
+        when (action) {
+            PlaybackGuardianAction.NONE -> {
+                Unit
+            }
+
+            PlaybackGuardianAction.RESUME -> {
+                recordPlaybackState("Playback guardian resumed playback paused by the system.")
+                exo.play()
+                syncNextPlayback()
+            }
+
+            PlaybackGuardianAction.RECOVER -> {
+                recordPlaybackState(
+                    "Playback guardian found playback stuck.",
+                    mapOf("playbackState" to exo.playbackState.toString()),
+                )
+                reportPlaybackFailure(
+                    PlaybackException(
+                        "Playback guardian found playback stuck",
+                        PlaybackProgressTimeoutException(),
+                        PlaybackException.ERROR_CODE_TIMEOUT,
+                    ),
+                )
+            }
         }
     }
 

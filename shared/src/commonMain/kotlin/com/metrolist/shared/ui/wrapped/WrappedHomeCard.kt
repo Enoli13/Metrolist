@@ -85,7 +85,11 @@ fun WrappedHomeCard(
             onDismissed(message)
         },
     ) {
-        WrappedHomeCardContent(today.year.toString(), onClick)
+        WrappedHomeCardContent(today.year.toString()) {
+            // The December card always announces the yearly recap.
+            Settings.shared.wrappedPeriod = WrappedPeriod.THIS_YEAR.name
+            onClick()
+        }
     }
 }
 

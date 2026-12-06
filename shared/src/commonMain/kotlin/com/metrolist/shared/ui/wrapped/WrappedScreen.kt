@@ -170,7 +170,6 @@ import com.metrolist.shared.generated.resources.wrapped_time_heading
 import com.metrolist.shared.generated.resources.wrapped_top_album
 import com.metrolist.shared.generated.resources.wrapped_top_artist
 import com.metrolist.shared.generated.resources.wrapped_top_song
-import com.metrolist.shared.generated.resources.wrapped_year
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTube
@@ -321,7 +320,8 @@ fun WrappedScreen(
     onHomeCardRetired: (message: String) -> Unit = {},
 ) {
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-    val range = remember(today) { StatisticsDateRange(LocalDate(today.year, 1, 1), today) }
+    val period = remember(today) { selectedWrappedPeriod(today) }
+    val range = remember(today, period) { period.range(today) }
     val lastFmUser =
         Settings.shared.lastFmUsername.takeIf {
             it.isNotBlank() && Settings.shared.lastFmSession.isNotBlank() &&
@@ -450,6 +450,7 @@ fun WrappedScreen(
                 WrappedReport(
                     result,
                     database,
+                    period,
                     range,
                     playbackController,
                     onExport,
@@ -504,6 +505,7 @@ private fun WrappedMessage(message: String) {
 private fun WrappedReport(
     snapshot: HistoryStatisticsSnapshot,
     database: MusicDatabase,
+    period: WrappedPeriod,
     range: StatisticsDateRange,
     playbackController: PlaybackController,
     onExport: suspend (ImageBitmap) -> Boolean,
@@ -560,7 +562,7 @@ private fun WrappedReport(
         val resolvedSongAlbums = LinkedHashMap<String, String>()
         val missingAlbumIds = LinkedHashSet<String>()
 
-        val wrappedYear = range.start.year
+        val wrappedYear = range.end.year
         val localSongs =
             try {
                 database
@@ -672,8 +674,8 @@ private fun WrappedReport(
         }
     }
     val listeningAge =
-        remember(snapshot.songs, snapshot.albums, songYears, albumYears, songAlbumIds, range.start.year) {
-            computeListeningAge(snapshot.songs, snapshot.albums, songYears, albumYears, songAlbumIds, range.start.year)
+        remember(snapshot.songs, snapshot.albums, songYears, albumYears, songAlbumIds, range.end.year) {
+            computeListeningAge(snapshot.songs, snapshot.albums, songYears, albumYears, songAlbumIds, range.end.year)
         }
     val chapters =
         buildList {
@@ -703,7 +705,7 @@ private fun WrappedReport(
     }
     val motionEnabled = wrappedMotionEnabled()
     var sharing by rememberSaveable { mutableStateOf(false) }
-    val title = stringResource(Res.string.wrapped_year, range.start.year.toString())
+    val title = wrappedTitle(period, range)
     val dateLabel = statisticsDateRangeLabel(range)
     val measuredPlays = snapshot.songs.sumOf { it.measuredPlayCount }
     if (sharing) {
@@ -803,7 +805,7 @@ private fun WrappedReport(
     LaunchedEffect(settledChapter, chapters.lastIndex) {
         // Reaching the last chapter finishes Wrapped, so its December Home card has done its job.
         val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-        if (pager.settledPage == chapters.lastIndex && wrappedHomeCardPending(today)) {
+        if (period.yearly && pager.settledPage == chapters.lastIndex && wrappedHomeCardPending(today)) {
             Settings.shared.wrappedCardDismissedYear = today.year
             onHomeCardRetired(retiredMessage)
         }

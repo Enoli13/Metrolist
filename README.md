@@ -13,6 +13,13 @@
 
 <br>
 
+> **Bu bir fork'tur.** Orijinal proje: [MetrolistGroup/Metrolist](https://github.com/MetrolistGroup/Metrolist) (GPL-3.0). Bu sürümde eklenenler (Android):
+>
+> - **Müzik hiç durmasın:** Bildirim, telefon araması, sesli asistan veya başka bir uygulama ses çıkardığında şarkı duraklamaz; sesi yumuşakça %20'ye iner ve iş bitince geri yükselir. *Ayarlar → Oynatma → Müzik hiç durmasın* (varsayılan açık).
+> - **Çalma bekçisi:** Başlattığın müziğin gerçekten çaldığını 2 saniyede bir kontrol eder. Sistem uzun süre bastırdıysa yeniden başlatır; 6 sn boşta veya 30 sn tamponlamada takılırsa akış kurtarmayı tetikler. Kulaklık çıkarınca duraklama ve kuyruğun bitmesi korunur. *Ayarlar → Oynatma → Çalma bekçisi*.
+> - **Wrapped her zaman açık:** İstatistikler'deki Wrapped düğmesi artık yıl boyunca görünür ve dönem seçtirir: bu ay, geçen ay, son 30 gün, bu yıl, geçen yıl.
+
+
 <div style="display: flex; gap: 0.5rem; align-items: center;">
   <a href="https://www.blacksmith.sh"><img src="assets/blacksmith-powered.svg" alt="CI powered by Blacksmith" height="32" /></a>
   <a href="https://app.greptile.com/signup?ref=MTM4MzkwOjA5NzYwNWQ3LTcxMjEtNDFhZS04MzRkLTExOTNiNGYzYWRkYQ=="><img src="assets/greptile-powered.svg" alt="Reviews powered by Greptile" height="32" /></a>

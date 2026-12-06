@@ -2586,4 +2586,16 @@
         <item quantity="one">%1$d gün</item>
         <item quantity="other">%1$d gün</item>
     </plurals>
+    <string name="never_stop_playback">Müzik hiç durmasın</string>
+    <string name="never_stop_playback_desc">Bildirim, arama veya başka bir uygulama ses çıkardığında duraklatmak yerine sesi kısar.</string>
+    <string name="playback_guardian">Çalma bekçisi</string>
+    <string name="playback_guardian_desc">Başlattığın müziğin hâlâ çaldığını birkaç saniyede bir kontrol eder; sistem durdurduysa veya takıldıysa yeniden başlatır.</string>
+    <string name="wrapped_period_this_month">Bu ay</string>
+    <string name="wrapped_period_last_month">Geçen ay</string>
+    <string name="wrapped_period_last_30_days">Son 30 gün</string>
+    <string name="wrapped_period_this_year">Bu yıl</string>
+    <string name="wrapped_period_last_year">Geçen yıl</string>
+    <string name="wrapped_last_30_days_title">Son 30 günün Wrapped'ı</string>
+    <string name="wrapped">Metrolist Wrapped</string>
+    <string name="wrapped_year">%1$s Wrapped'ın</string>
 </resources>

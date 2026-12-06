@@ -401,6 +401,18 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                         description = stringResource(Res.string.resume_on_bluetooth_connect_desc),
                         checked = settings.resumeOnBluetoothConnect,
                     ) { settings.resumeOnBluetoothConnect = it }
+                    switch(
+                        id = "neverStopPlayback",
+                        title = stringResource(Res.string.never_stop_playback),
+                        description = stringResource(Res.string.never_stop_playback_desc),
+                        checked = settings.neverStopPlayback,
+                    ) { settings.neverStopPlayback = it }
+                    switch(
+                        id = "playbackGuardian",
+                        title = stringResource(Res.string.playback_guardian),
+                        description = stringResource(Res.string.playback_guardian_desc),
+                        checked = settings.playbackGuardian,
+                    ) { settings.playbackGuardian = it }
                 }
                 switch(
                     id = "pauseOnMute",
